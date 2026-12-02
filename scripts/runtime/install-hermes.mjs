@@ -30,19 +30,6 @@ const ROOT = resolve(__dirname, '../..')
 const TARGET_OS = process.env.TARGET_OS || osPlatform()
 const TARGET_ARCH = process.env.TARGET_ARCH || osArch()
 const HERMES_VERSION = hermesSource().version
-// 安装上游维护的完整功能集和常用消息适配器。Matrix 依赖来自 lockfile，但会裁剪
-// 缺少可移植 Windows/macOS 构建的 python-olm；明文 Matrix 不依赖该包。
-const HERMES_EXTRAS = splitPackageList(
-  process.env.HERMES_EXTRAS || [
-    'all',
-    'messaging',
-    'slack',
-    'matrix',
-    'wecom',
-    'dingtalk',
-    'feishu',
-  ].join(','),
-)
 const BROWSER_PACKAGES = splitPackageList(
   process.env.HERMES_BROWSER_PACKAGES || 'agent-browser@^0.26.0 @askjo/camofox-browser@^1.5.2',
 )
@@ -136,7 +123,19 @@ function installHermesPythonRuntime() {
   const env = pythonBuildEnv()
 
   try {
-    console.log(`→ 正在导出锁定的 Hermes 依赖：${HERMES_EXTRAS.join('、')}`)
+    let extras = splitPackageList(process.env.HERMES_EXTRAS || '')
+    if (!process.env.HERMES_EXTRAS) {
+      // 上游可以将消息适配器迁出 extras。仅预装当前源码仍声明的适配器。
+      const { stdout } = run(pyBin, ['-c', [
+        'import json, tomllib',
+        'with open("pyproject.toml", "rb") as f:',
+        '    print(json.dumps(list(tomllib.load(f)["project"].get("optional-dependencies", {}))))',
+      ].join('\n')], { cwd: PY_DIR, encoding: 'utf-8', stdio: ['ignore', 'pipe', 'inherit'] })
+      const declared = new Set(JSON.parse(stdout))
+      const adapters = ['messaging', 'slack', 'matrix', 'wecom', 'dingtalk', 'feishu']
+      extras = ['all', ...adapters.filter(extra => declared.has(extra))]
+    }
+    console.log(`→ 正在导出锁定的 Hermes 依赖：${extras.join('、')}`)
     const exportArgs = [
       'export',
       '--project', PY_DIR,
@@ -145,10 +144,11 @@ function installHermesPythonRuntime() {
       '--no-emit-project',
       '--quiet',
       '--format', 'requirements.txt',
+      // 明文 Matrix 不需要 python-olm，其 Windows/macOS 构建不可移植。
       '--prune', 'python-olm',
       '--output-file', requirementsPath,
     ]
-    for (const extra of HERMES_EXTRAS) exportArgs.push('--extra', extra)
+    for (const extra of extras) exportArgs.push('--extra', extra)
     run('uv', exportArgs, { cwd: PY_DIR, env })
 
     console.log('→ 正在把经过哈希校验的 Hermes 依赖安装到内置 Python')
