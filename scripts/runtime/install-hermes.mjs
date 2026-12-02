@@ -573,10 +573,10 @@ buildHermesFrontends()
 run(pyBin, [
   '-c',
   [
-    'import importlib.metadata as metadata',
     'import importlib.util',
     'import mcp',
-    'import tools.mcp_tool as t',
+    'module = "tools.mcp_tool" if importlib.util.find_spec("tools.mcp_tool") else "tools.mcp.client"',
+    't = importlib.import_module(module)',
     'assert t._MCP_AVAILABLE',
     'assert importlib.util.find_spec("websockets") is not None',
   ].join('; '),
