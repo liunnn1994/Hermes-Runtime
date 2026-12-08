@@ -40,10 +40,10 @@ jobs:
       - name: 检出 Release 规划器
         uses: actions/checkout@v7
 
-      - name: 使用 mise 配置 Node.js
+      - name: 使用 mise 配置 Node.js 和 Python
         uses: jdx/mise-action@v4
         with:
-          install_args: node
+          install_args: node python
 
       - name: 测试 Release 规划器
         run: npm run check
@@ -95,7 +95,7 @@ jobs:
       - name: 配置 mise
         uses: jdx/mise-action@v4
         with:
-          install_args: node
+          install_args: node python
 
       - name: 读取 Hermes 工具要求并更新锁文件
         id: sync

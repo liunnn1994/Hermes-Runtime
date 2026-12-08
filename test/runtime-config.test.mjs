@@ -1,9 +1,12 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { existsSync, readFileSync } from 'node:fs'
-import { dirname, resolve } from 'node:path'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { dirname, join, resolve } from 'node:path'
+import { tmpdir } from 'node:os'
+import { spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import { hermesSource } from '../scripts/runtime/runtime-config.mjs'
+import { hermesMcpCheckPython } from '../scripts/runtime/hermes-mcp.mjs'
 import {
   parsePosixInstaller,
   parseWindowsInstaller,
@@ -175,4 +178,112 @@ test('哈希锁定依赖安装不会被 Hermes 项目 override 重新解析', ()
     installScript,
     /run\('uv', \[\s*[\s\S]*?'--no-config',\s*'pip', 'install',\s*'--python', pyBin,\s*'--require-hashes',\s*'--no-deps',\s*'--requirement', requirementsPath,/,
   )
+})
+
+function runHermesMcpCheck(files) {
+  const fixture = mkdtempSync(join(tmpdir(), 'hermes-mcp-check-'))
+  try {
+    for (const [name, content] of Object.entries({
+      'tools/__init__.py': '',
+      'mcp/__init__.py': '',
+      'websockets.py': '',
+      ...files,
+    })) {
+      if (content === null) continue
+      const path = join(fixture, name)
+      mkdirSync(dirname(path), { recursive: true })
+      writeFileSync(path, content)
+    }
+    // 不使用宿主机安装的包，确保缺少依赖的场景不会被本地环境意外修复。
+    const result = spawnSync(
+      process.env.PYTHON || (process.platform === 'win32' ? 'python' : 'python3'),
+      ['-I', '-S', '-c', [
+        'import sys',
+        'sys.path.insert(0, sys.argv[1])',
+        hermesMcpCheckPython(),
+      ].join('\n'), fixture],
+      { encoding: 'utf-8', timeout: 30_000 },
+    )
+    assert.ifError(result.error)
+    return result
+  } finally {
+    rmSync(fixture, { recursive: true, force: true })
+  }
+}
+
+for (const module of ['tools/mcp_tool.py', 'tools/mcp/client.py', 'tools/mcp/connection.py']) {
+  test(`MCP 校验兼容 ${module}`, () => {
+    const result = runHermesMcpCheck({ [module]: '_MCP_AVAILABLE = True\n' })
+    assert.equal(result.status, 0, result.stderr)
+  })
+}
+
+test('新版 MCP 校验实际执行 SDK 懒加载，而不是只检查包是否存在', () => {
+  const result = runHermesMcpCheck({
+    'tools/mcp/connection.py': [
+      '_MCP_AVAILABLE = False',
+      'def _ensure_mcp_sdk():',
+      '    global _MCP_AVAILABLE',
+      '    _MCP_AVAILABLE = True',
+      '    return True',
+    ].join('\n'),
+  })
+  assert.equal(result.status, 0, result.stderr)
+})
+
+test('MCP SDK 懒加载失败时保留上游依赖错误', () => {
+  const result = runHermesMcpCheck({
+    'tools/mcp/connection.py': [
+      '_MCP_AVAILABLE = True',
+      '_MCP_SDK_IMPORT_ERROR = "broken SDK transport dependency"',
+      'def _ensure_mcp_sdk():',
+      '    return False',
+    ].join('\n'),
+  })
+  assert.equal(result.status, 1, result.stderr)
+  assert.match(result.stderr, /broken SDK transport dependency/)
+})
+
+test('MCP 模块导入失败时不能回退到其他路径而掩盖损坏的依赖', () => {
+  const result = runHermesMcpCheck({
+    'tools/mcp_tool.py': 'import missing_mcp_dependency\n',
+    'tools/mcp/connection.py': '_MCP_AVAILABLE = True\n',
+  })
+  assert.equal(result.status, 1, result.stderr)
+  assert.match(result.stderr, /No module named 'missing_mcp_dependency'/)
+})
+
+test('MCP 包初始化时缺少其他依赖不能被当作候选模块不存在', () => {
+  const result = runHermesMcpCheck({
+    'tools/mcp/__init__.py': 'import missing_mcp_dependency\n',
+    'tools/mcp/connection.py': '_MCP_AVAILABLE = True\n',
+  })
+  assert.equal(result.status, 1, result.stderr)
+  assert.match(result.stderr, /No module named 'missing_mcp_dependency'/)
+})
+
+for (const [name, files, error] of [
+  ['客户端模块', {}, /No supported Hermes MCP client module found/],
+  ['MCP SDK', {
+    'mcp/__init__.py': 'import missing_mcp_sdk\n',
+    'tools/mcp/connection.py': '_MCP_AVAILABLE = True\n',
+  }, /No module named 'missing_mcp_sdk'/],
+  ['可用的 MCP 客户端', {
+    'tools/mcp/connection.py': '_MCP_AVAILABLE = False\n',
+  }, /AssertionError: tools\.mcp\.connection/],
+  ['websockets', {
+    'tools/mcp/connection.py': '_MCP_AVAILABLE = True\n',
+    'websockets.py': null,
+  }, /websockets is not installed/],
+]) {
+  test(`MCP 校验拒绝缺少${name}的 Runtime`, () => {
+    const result = runHermesMcpCheck(files)
+    assert.equal(result.status, 1, result.stderr)
+    assert.match(result.stderr, error)
+  })
+}
+
+test('Runtime 安装器使用经过回归测试的 MCP 校验', () => {
+  const installScript = readFileSync(resolve(ROOT, 'scripts/runtime/install-hermes.mjs'), 'utf-8')
+  assert.match(installScript, /run\(pyBin, \['-c', hermesMcpCheckPython\(\)\]\)/)
 })

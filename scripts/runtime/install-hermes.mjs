@@ -18,6 +18,7 @@ import { spawnSync } from 'node:child_process'
 import { platform as osPlatform, arch as osArch, homedir as osHomedir, tmpdir } from 'node:os'
 import { hermesSource } from './runtime-config.mjs'
 import { hermesIdentityPython } from './hermes-identity.mjs'
+import { hermesMcpCheckPython } from './hermes-mcp.mjs'
 import {
   venvPythonPath,
   windowsModuleLauncher,
@@ -570,17 +571,7 @@ installHermesPythonRuntime()
 installBrowserRuntime()
 buildHermesFrontends()
 
-run(pyBin, [
-  '-c',
-  [
-    'import importlib.util',
-    'import mcp',
-    'module = "tools.mcp_tool" if importlib.util.find_spec("tools.mcp_tool") else "tools.mcp.client"',
-    't = importlib.import_module(module)',
-    'assert t._MCP_AVAILABLE',
-    'assert importlib.util.find_spec("websockets") is not None',
-  ].join('; '),
-])
+run(pyBin, ['-c', hermesMcpCheckPython()])
 
 const identity = spawnSync(pyBin, ['-c', hermesIdentityPython(hermesSource().commit)], { encoding: 'utf-8' })
 if (identity.status !== 0 || identity.stdout.trim() !== HERMES_VERSION) {
