@@ -1,5 +1,5 @@
 [tools]
-node = "26.12.1"
+node = "26.15.1"
 python = { version = "3.14.9", patch_sysconfig = false }
 
 [settings]
