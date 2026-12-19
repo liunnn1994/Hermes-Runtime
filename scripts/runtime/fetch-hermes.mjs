@@ -11,7 +11,7 @@ import { arch as osArch, platform as osPlatform } from 'node:os'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { spawnSync } from 'node:child_process'
-import { hermesSource } from './runtime-config.mjs'
+import { hermesSource, needsInstallStamp } from './runtime-config.mjs'
 import { venvPythonPath } from './python-runtime-layout.mjs'
 
 const __dirname = dirname(fileURLToPath(import.meta.url))
@@ -110,7 +110,7 @@ if (versionResult.status !== 0) {
 }
 const sourceVersion = versionResult.stdout.trim()
 const stampWriter = resolve(SOURCE_DIR, 'scripts', 'write_install_stamp.py')
-const usesInstallStamp = sourceVersion === '0.0.0' && existsSync(stampWriter)
+const usesInstallStamp = needsInstallStamp(source, sourceVersion) && existsSync(stampWriter)
 if (sourceVersion !== source.version && !usesInstallStamp) {
   console.error(`Hermes 版本不匹配：预期 ${source.version}，源码声明 ${sourceVersion}`)
   process.exit(1)

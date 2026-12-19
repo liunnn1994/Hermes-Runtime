@@ -1,3 +1,11 @@
+export function needsInstallStamp(source, sourceVersion) {
+  // 上游 v1.0.7 的 pyproject.toml 仍声明 1.0.6，限定到已验证的发布提交。
+  return sourceVersion === '0.0.0' || (
+    sourceVersion === '1.0.6' && source.version === '1.0.7' && source.ref === 'v1.0.7' &&
+    source.commit === '364f6582025d4c9c85690e1030924699f175b02d'
+  )
+}
+
 export function hermesSource(env = process.env) {
   const version = env.HERMES_VERSION?.trim()
   const repository = env.HERMES_SOURCE_REPOSITORY?.trim()

@@ -5,7 +5,7 @@ import { dirname, join, resolve } from 'node:path'
 import { tmpdir } from 'node:os'
 import { spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
-import { hermesSource } from '../scripts/runtime/runtime-config.mjs'
+import { hermesSource, needsInstallStamp } from '../scripts/runtime/runtime-config.mjs'
 import { hermesMcpCheckPython } from '../scripts/runtime/hermes-mcp.mjs'
 import {
   parsePosixInstaller,
@@ -31,6 +31,15 @@ const validSource = {
   HERMES_SOURCE_REF: 'v2026.8.16',
   HERMES_SOURCE_COMMIT: 'df4b65147d7ddd74dd449f9067aabbca5aef0ec7',
 }
+
+test('仅占位版本和已核实的 v1.0.7 源码使用安装标记', () => {
+  const source = { version: '1.0.7', ref: 'v1.0.7', commit: '364f6582025d4c9c85690e1030924699f175b02d' }
+  assert.equal(needsInstallStamp(source, '1.0.6'), true)
+  assert.equal(needsInstallStamp(source, '0.0.0'), true)
+  assert.equal(needsInstallStamp(source, '1.0.5'), false)
+  assert.equal(needsInstallStamp({ ...source, commit: validSource.HERMES_SOURCE_COMMIT }, '1.0.6'), false)
+  assert.equal(needsInstallStamp({ ...source, version: '1.0.8' }, '1.0.6'), false)
+})
 
 test('Hermes 源码配置必须完整提供', () => {
   assert.throws(() => hermesSource({}), /缺少 Runtime 源码配置/)

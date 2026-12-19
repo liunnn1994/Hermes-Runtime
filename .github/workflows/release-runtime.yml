@@ -163,6 +163,14 @@ jobs:
         with:
           ref: ${{ needs.sync_tools.outputs.runtime_commit }}
 
+      - name: 为 Windows 上的 mise-action 准备 unzip
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          if (-not (Get-Command unzip.exe -ErrorAction SilentlyContinue)) {
+            choco install unzip -y --no-progress
+          }
+
       - name: 使用 mise 配置 Runtime 工具
         uses: jdx/mise-action@v4
         with:
