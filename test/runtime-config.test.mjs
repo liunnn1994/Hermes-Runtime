@@ -32,13 +32,21 @@ const validSource = {
   HERMES_SOURCE_COMMIT: 'df4b65147d7ddd74dd449f9067aabbca5aef0ec7',
 }
 
-test('仅占位版本和已核实的 v1.0.7 源码使用安装标记', () => {
+test('占位版本和已核实的 v1.0.7 源码使用安装标记', () => {
   const source = { version: '1.0.7', ref: 'v1.0.7', commit: '364f6582025d4c9c85690e1030924699f175b02d' }
   assert.equal(needsInstallStamp(source, '1.0.6'), true)
   assert.equal(needsInstallStamp(source, '0.0.0'), true)
   assert.equal(needsInstallStamp(source, '1.0.5'), false)
   assert.equal(needsInstallStamp({ ...source, commit: validSource.HERMES_SOURCE_COMMIT }, '1.0.6'), false)
   assert.equal(needsInstallStamp({ ...source, version: '1.0.8' }, '1.0.6'), false)
+})
+
+test('v1.0.8 仅在提交、标签和滞后的源码版本都匹配时使用安装标记', () => {
+  const source = { version: '1.0.8', ref: 'v1.0.8', commit: 'a6a705983d77be85fa50121eb5f7768f4f6c321d' }
+  assert.equal(needsInstallStamp(source, '1.0.6'), true)
+  assert.equal(needsInstallStamp(source, '1.0.7'), false)
+  assert.equal(needsInstallStamp({ ...source, ref: 'main' }, '1.0.6'), false)
+  assert.equal(needsInstallStamp({ ...source, commit: validSource.HERMES_SOURCE_COMMIT }, '1.0.6'), false)
 })
 
 test('Hermes 源码配置必须完整提供', () => {

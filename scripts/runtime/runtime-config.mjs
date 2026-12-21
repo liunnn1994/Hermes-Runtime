@@ -1,8 +1,13 @@
+// 这些上游发布的 pyproject.toml 仍声明 1.0.6，仅允许已核实的提交。
+const releasesDeclaring106 = new Map([
+  ['v1.0.7', '364f6582025d4c9c85690e1030924699f175b02d'],
+  ['v1.0.8', 'a6a705983d77be85fa50121eb5f7768f4f6c321d'],
+])
+
 export function needsInstallStamp(source, sourceVersion) {
-  // 上游 v1.0.7 的 pyproject.toml 仍声明 1.0.6，限定到已验证的发布提交。
   return sourceVersion === '0.0.0' || (
-    sourceVersion === '1.0.6' && source.version === '1.0.7' && source.ref === 'v1.0.7' &&
-    source.commit === '364f6582025d4c9c85690e1030924699f175b02d'
+    sourceVersion === '1.0.6' && source.ref === `v${source.version}` &&
+    releasesDeclaring106.get(source.ref) === source.commit
   )
 }
 
