@@ -110,11 +110,7 @@ if (versionResult.status !== 0) {
 }
 const sourceVersion = versionResult.stdout.trim()
 const stampWriter = resolve(SOURCE_DIR, 'scripts', 'write_install_stamp.py')
-const usesInstallStamp = needsInstallStamp(source, sourceVersion) && existsSync(stampWriter)
-if (sourceVersion !== source.version && !usesInstallStamp) {
-  console.error(`Hermes 版本不匹配：预期 ${source.version}，源码声明 ${sourceVersion}`)
-  process.exit(1)
-}
+const usesInstallStamp = needsInstallStamp(source, sourceVersion, existsSync(stampWriter))
 
 // 这些 Runtime 目录位于源码根目录，但不能污染 checkout，也不能被上游更新器的
 // include-untracked 自动暂存逻辑带走。

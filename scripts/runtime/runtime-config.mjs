@@ -1,14 +1,15 @@
-// 这些上游发布的 pyproject.toml 仍声明 1.0.6，仅允许已核实的提交。
-const releasesDeclaring106 = new Map([
-  ['v1.0.7', '364f6582025d4c9c85690e1030924699f175b02d'],
-  ['v1.0.8', 'a6a705983d77be85fa50121eb5f7768f4f6c321d'],
-])
-
-export function needsInstallStamp(source, sourceVersion) {
-  return sourceVersion === '0.0.0' || (
-    sourceVersion === '1.0.6' && source.ref === `v${source.version}` &&
-    releasesDeclaring106.get(source.ref) === source.commit
-  )
+export function needsInstallStamp(source, sourceVersion, hasStampWriter) {
+  if (hasStampWriter) {
+    // 新版 Python 包版本只是占位值，写入安装标记前用标签核对 Release 标题中的版本。
+    if (source.ref !== `v${source.version}`) {
+      throw new Error(`Hermes 标签与 Release 版本不匹配：${source.ref}，预期 v${source.version}`)
+    }
+    return true
+  }
+  if (sourceVersion !== source.version) {
+    throw new Error(`Hermes 版本不匹配：预期 ${source.version}，源码声明 ${sourceVersion}`)
+  }
+  return false
 }
 
 export function hermesSource(env = process.env) {
